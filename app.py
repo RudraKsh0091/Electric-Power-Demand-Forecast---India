@@ -13,9 +13,15 @@ GET  /api/history/<state>  – last-30-day demand history for sparkline
 
 import logging
 import os
+import sys
 from datetime import date, datetime
 
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv():
+        pass
+
 from flask import Flask, jsonify, render_template, request
 
 from utils.features import build_feature_vector
@@ -183,4 +189,7 @@ def api_history(state_name: str):
 # Dev server
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    import os
+    port = int(os.environ.get("PORT", 5000))
+    app.run(debug=True, host="0.0.0.0", port=port)
+    
