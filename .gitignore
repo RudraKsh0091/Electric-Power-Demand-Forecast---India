@@ -1,3 +1,5 @@
+!production.env
+
 # Virtual Environment
 venv/
 .venv/
