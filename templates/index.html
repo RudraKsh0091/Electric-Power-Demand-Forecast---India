@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>India Power Demand Forecast</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <!-- Chart.js for sparkline -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ─── HEADER ─────────────────────────────────────────────────────────── -->
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-logo">
+      <span class="logo-icon">⚡</span>
+      <div>
+        <span class="logo-title">PowerForecast India</span>
+        <span class="logo-sub">XGBoost · 32 States · Daily Demand</span>
+      </div>
+    </div>
+    <div class="header-badge">
+      <span class="badge-dot"></span>
+      Model Ready
+    </div>
+  </div>
+</header>
+
+<!-- ─── MAIN LAYOUT ─────────────────────────────────────────────────────── -->
+<main class="main-grid">
+
+  <!-- LEFT: FORM ──────────────────────────────────────────────────────── -->
+  <section class="card form-card">
+    <h2 class="section-title">Forecast Inputs</h2>
+
+    <!-- State + Date row -->
+    <div class="form-row two-col">
+      <div class="field-group">
+        <label for="state">State / UT</label>
+        <div class="select-wrapper">
+          <select id="state" name="state">
+            {% for s in states %}
+            <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
+          <span class="select-arrow">▾</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="prediction_date">Prediction Date</label>
+        <input type="date" id="prediction_date" name="prediction_date"
+               value="{{ today }}" min="2023-01-01" max="2030-12-31" />
+      </div>
+    </div>
+
+    <!-- Flags row -->
+    <div class="form-row flags-row">
+      <label class="toggle-label">
+        <input type="checkbox" id="is_holiday" />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        Public Holiday
+      </label>
+      <div class="date-info-chip" id="weekend-chip">—</div>
+    </div>
+
+    <!-- Weather section -->
+    <div class="section-divider">
+      <span>Weather Inputs</span>
+      <div class="weather-auto-badge" id="weather-auto-badge" style="display:none">
+        <span>🔄 Auto-fetch available</span>
+      </div>
+    </div>
+
+    <div class="form-row two-col">
+      <div class="field-group">
+        <label for="temperature_mean">
+          Temperature Mean (°C)
+          <span class="field-hint">Daily avg temperature</span>
+        </label>
+        <div class="input-with-unit">
+          <input type="number" id="temperature_mean" step="0.1" value="28.0"
+                 min="-20" max="55" />
+          <span class="unit">°C</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="pressure_mean">
+          Pressure Mean (hPa)
+          <span class="field-hint">Sea-level pressure</span>
+        </label>
+        <div class="input-with-unit">
+          <input type="number" id="pressure_mean" step="0.1" value="1010.0"
+                 min="950" max="1060" />
+          <span class="unit">hPa</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-row two-col">
+      <div class="field-group">
+        <label for="rainfall_sum">
+          Rainfall Sum (mm)
+          <span class="field-hint">Total daily rainfall</span>
+        </label>
+        <div class="input-with-unit">
+          <input type="number" id="rainfall_sum" step="0.1" value="0.0"
+                 min="0" max="500" />
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="wind_speed_max">
+          Max Wind Speed (km/h)
+          <span class="field-hint">Peak daily wind speed</span>
+        </label>
+        <div class="input-with-unit">
+          <input type="number" id="wind_speed_max" step="0.1" value="10.0"
+                 min="0" max="200" />
+          <span class="unit">km/h</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Advanced: manual lags (collapsed by default) -->
+    <details class="advanced-panel">
+      <summary>Advanced: Manual Lag Values <span class="adv-hint">(optional – auto-filled from history)</span></summary>
+      <p class="adv-desc">
+        Lag values are auto-fetched from historical data for most dates.
+        Override them only if you need to test specific demand scenarios.
+      </p>
+      <div class="form-row two-col">
+        <div class="field-group">
+          <label for="lag_1">Demand 1 day before (MW)</label>
+          <input type="number" id="lag_1" step="1" placeholder="Auto" min="0" max="100000" />
+        </div>
+        <div class="field-group">
+          <label for="lag_7">Demand 7 days before (MW)</label>
+          <input type="number" id="lag_7" step="1" placeholder="Auto" min="0" max="100000" />
+        </div>
+      </div>
+      <div class="form-row two-col">
+        <div class="field-group">
+          <label for="lag_14">Demand 14 days before (MW)</label>
+          <input type="number" id="lag_14" step="1" placeholder="Auto" min="0" max="100000" />
+        </div>
+        <div class="field-group">
+          <label for="lag_30">Demand 30 days before (MW)</label>
+          <input type="number" id="lag_30" step="1" placeholder="Auto" min="0" max="100000" />
+        </div>
+      </div>
+    </details>
+
+    <button class="predict-btn" id="predict-btn" onclick="submitPrediction()">
+      <span class="btn-icon">⚡</span>
+      Predict Demand
+    </button>
+  </section>
+
+  <!-- RIGHT: RESULTS ──────────────────────────────────────────────────── -->
+  <section class="results-column">
+
+    <!-- Result card -->
+    <div class="card result-card" id="result-card">
+      <div class="result-placeholder" id="result-placeholder">
+        <div class="placeholder-icon">📊</div>
+        <p>Fill in the inputs and click<br/><strong>Predict Demand</strong> to see the forecast.</p>
+      </div>
+      <div class="result-content" id="result-content" style="display:none">
+        <div class="result-header">
+          <span class="result-state" id="res-state"></span>
+          <span class="result-date"  id="res-date"></span>
+        </div>
+        <div class="result-demand">
+          <span class="demand-value" id="res-mw"></span>
+          <span class="demand-unit">MW</span>
+        </div>
+        <div class="demand-gw" id="res-gw"></div>
+        <div class="result-badges" id="res-badges"></div>
+        <div class="result-scale">
+          <div class="scale-bar-wrap">
+            <div class="scale-bar" id="scale-bar"></div>
+          </div>
+          <div class="scale-labels">
+            <span>Low</span><span>Medium</span><span>High</span>
+          </div>
+        </div>
+      </div>
+      <!-- Error state -->
+      <div class="result-error" id="result-error" style="display:none">
+        <div class="error-icon">⚠️</div>
+        <p id="error-message"></p>
+      </div>
+    </div>
+
+    <!-- History sparkline -->
+    <div class="card chart-card" id="chart-card">
+      <div class="chart-header">
+        <span class="chart-title">Recent Demand Trend</span>
+        <span class="chart-subtitle" id="chart-state-label">—</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="historyChart" height="120"></canvas>
+      </div>
+      <div class="chart-empty" id="chart-empty">
+        Select a state to see demand history.
+      </div>
+    </div>
+
+    <!-- Feature vector debug (collapsible) -->
+    <details class="card debug-card" id="debug-panel" style="display:none">
+      <summary>Feature Vector Sent to Model</summary>
+      <pre id="debug-features"></pre>
+    </details>
+
+  </section>
+</main>
+
+<!-- ─── LOADING OVERLAY ─────────────────────────────────────────────────── -->
+<div class="loading-overlay" id="loading-overlay" style="display:none">
+  <div class="spinner"></div>
+  <p>Running XGBoost prediction…</p>
+</div>
+
+<footer class="site-footer">
+  Powered by XGBoost · Data: NLDC PSP · Weather: OpenWeatherMap (near-term)
+</footer>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
